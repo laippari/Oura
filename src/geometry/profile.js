@@ -65,7 +65,10 @@ export function buildProfile(cfg) {
   };
   const S = cfg.seams;
   const grooves = [];
-  for (const [kind, g] of [['shellGap', S.shellGap], ['ringSeam', S.ringSeam]]) {
+  const kinds = [['shellGap', S.shellGap], ['ringSeam', S.ringSeam]];
+  // concept models may add a light channel on the inner shoulder (see src/signal.js)
+  if (S.halo) kinds.push(['halo', S.halo]);
+  for (const [kind, g] of kinds) {
     for (const s0 of crossings(Ro - g.depthFromOuter)) grooves.push({ kind, s0, w: g.halfWidth, d: g.depth, dark: g.dark });
   }
   const rRegion = Ro - S.ringSeam.depthFromOuter; // värillinen (PVD) yläpuolella, titaani alapuolella
@@ -138,7 +141,9 @@ export function buildProfile(cfg) {
     halfThickness: B,
     exponents: { p, q },
     // saumojen keskikohdat kierron järjestyksessä (räjäytyskuvan osat leikataan näistä)
-    grooves: grooves.map((g) => ({ kind: g.kind, s0: g.s0 })).sort((a, b) => a.s0 - b.s0),
+    grooves: grooves.filter((g) => g.kind !== 'halo').map((g) => ({ kind: g.kind, s0: g.s0 })).sort((a, b) => a.s0 - b.s0),
+    // light channels, if any: centre, half-width and depth along the profile
+    halo: grooves.filter((g) => g.kind === 'halo').map((g) => ({ s0: g.s0, w: g.w, d: g.d })).sort((a, b) => a.s0 - b.s0),
     sBoreMid: 0,
     sOuterMid: ds[Math.round(N / 2)],
     innerRadiusAt,

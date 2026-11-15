@@ -473,6 +473,7 @@ export function createMaterials({ envTexture, profile, windows, outerPatches, bo
     interiorLight: { gain: uniform(1.2), fill0: uniform(0.16), fill1: uniform(0.36) },
   };
 
+  const shells = [];
   const makeShell = (name, maskRegions, withWindows = false) => {
     const m = new THREE.MeshPhysicalNodeMaterial({ name, metalness: 1 });
     m.lightsNode = noLights;
@@ -488,6 +489,7 @@ export function createMaterials({ envTexture, profile, windows, outerPatches, bo
     }
     m.envNode = new InteriorReflectionNode(envTexture, interiorParams);
     m.emissiveNode = spill;
+    shells.push(m);
     m.aoNode = cavity;
     if (maskRegions) m.maskNode = patchMaskNode(maskRegions, profile.innerRadius);
     return m;
@@ -584,11 +586,17 @@ export function createMaterials({ envTexture, profile, windows, outerPatches, bo
     fin.bead.value = f.bead || 0;
   };
 
+  // extra light on the titanium shell from something a concept adds (only while the ring is whole);
+  // call before the first frame
+  const addShellGlow = (node) => {
+    for (const m of shells) m.emissiveNode = spill.add(node.mul(assembled));
+  };
+
   const setInteriorLight = (gain, fill0, fill1) => {
     interiorParams.interiorLight.gain.value = gain;
     interiorParams.interiorLight.fill0.value = fill0;
     interiorParams.interiorLight.fill1.value = fill1;
   };
 
-  return { outer, outerPatch, inner, innerPatch, lens, lensLED, internals, parts, sensor, light, setFinish, setInteriorLight };
+  return { outer, outerPatch, inner, innerPatch, lens, lensLED, internals, parts, sensor, light, setFinish, setInteriorLight, addShellGlow };
 }

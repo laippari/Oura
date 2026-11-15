@@ -15,6 +15,7 @@ import { SensorLights } from './sensors.js';
 import { Director, SEQUENCES } from './sequences.js';
 import { createUI } from './ui.js';
 import { createScenery, BACKDROPS } from './scenery.js';
+import { createSignal, GREETINGS, HALO_CHANNEL } from './signal.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -48,6 +49,12 @@ async function main() {
   // Match mode (?match): light, Silver, sensor lights off, no rim lights.
   addEventListener('hashchange', () => location.reload());
   const matchMode = params.has('match');
+  // Concept models built on the ring. A concept has a page of its own, which sets
+  // window.OURA_CONCEPT; on the public viewer it is not reachable (?concept=… works only when
+  // the page is served locally, for development).
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const signalMode = !matchMode && (window.OURA_CONCEPT || (local ? params.get('concept') : null)) === 'signal';
+  if (signalMode) document.body.classList.add('concept-signal');
   const studioParam = params.get('studio') || (location.hash === '#soft' ? 'soft' : null);
   // Defaults: dark, Deep Rose, sensor lights on. ?bg=light|dark|dusk|stone|still picks the
   // backdrop (?light / #light also open on the light one), ?finish=… picks the finish,
@@ -71,7 +78,7 @@ async function main() {
     : { fov: 8.7761, dist: 176.001, near: 150, far: 200, offset: [500 - 499.6583, 500 - 540.372], euler: [0.7534, 0.00103, 0] };
 
   // --- Malli -----------------------------------------------------------------
-  const profile = buildProfile(matchMode ? { ...RING, innerRadius: matchAxial ? RING.matchInnerRadiusAxial : RING.matchInnerRadius } : RING);
+  const profile = buildProfile(matchMode ? { ...RING, innerRadius: matchAxial ? RING.matchInnerRadiusAxial : RING.matchInnerRadius } : signalMode ? { ...RING, seams: { ...RING.seams, halo: HALO_CHANNEL } } : RING);
   const Ri = profile.innerRadius;
   const Ro = profile.outerRadius;
 
@@ -184,8 +191,29 @@ async function main() {
   exploder.add(gasketsGroup, E.gaskets.offset, { order: E.gaskets.order, internal: true });
   exploder.add(sensorsGroup, E.sensors.offset, { order: E.sensors.order });
   exploder.add(basesGroup, E.sensors.offset, { order: E.sensors.order, internal: true });
+  // Concept "Signal": light-guide rings in the channels, a haptic actuator, a display form
+  let signal = null;
+  if (signalMode) {
+    signal = createSignal({ profile, mats, segs: RING.angularSegments });
+    const [guideA, guideB] = signal.guides.map((m, i) => {
+      const g = group('light-guide-' + 'ab'[i]);
+      m.castShadow = true;
+      g.add(m);
+      return g;
+    });
+    // taken apart they sit between the lock ring and the inner shell (top) and just under the shell
+    exploder.add(guideA, 28, { order: 1 });
+    exploder.add(guideB, 18.3, { order: 2 });
+    const hapticGroup = group('haptic');
+    hapticGroup.add(signal.haptic);
+    exploder.add(hapticGroup, 9.3, { order: 3, internal: true });
+    ring.add(signal.form);
+  }
   exploder.update(0);
-  scene.add(ring);
+  // the ring hangs in a rig of its own, so that a buzz can tremble it without touching its pose
+  const rig = new THREE.Group();
+  rig.add(ring);
+  scene.add(rig);
 
   // --- Lattia + kontaktivarjo ----------------------------------------------------------------
   const boundR = Math.hypot(profile.outerRadius, profile.halfWidth);
@@ -211,6 +239,7 @@ async function main() {
   // (etumerkki +: three.js:n PMREM-näytteistys peilaa y-akselin ennen kiertoa)
   if (!matchMode) scene.environmentRotation.set(elev, 0, 0);
   let fitScale = 1; // räjäytyskuvassa kamera vetäytyy kauemmas
+  let fingerK = 0; // concept: how far the display form is in (eased 0…1)
   let backdropScale = 1; // a scenery backdrop is seen from a little further back
   let aimY = 0; // …and may be framed with the ring above or below the middle
   const aimPoint = new THREE.Vector3();
@@ -353,7 +382,7 @@ async function main() {
 
   // The user's own settings. A running tour may override the exploded view for its duration
   // (director.state); it is restored when the tour stops.
-  const user = { explode: false, sensors: false, backdrop: startBackdrop };
+  const user = { explode: false, sensors: false, backdrop: startBackdrop, finger: false };
 
   function setExplode(on, { fromSequence = false } = {}) {
     if (user.explode === on && exploder.on === on) return;
@@ -425,6 +454,7 @@ async function main() {
     backdropScale = look ? look.distance : 1;
     bgTarget = b.theme;
     document.body.dataset.theme = b.ui;
+    if (signal) signal.setTone(b.ui === 'dark');
     document.querySelector('meta[name="theme-color"]').setAttribute('content', look ? look.themeColor : b.theme ? '#0b0a0a' : '#d6d5d2');
   };
   const camElevOf = (id) => (scenery && scenery.looks[id] ? scenery.looks[id].elevation : VIEW.elevationDeg);
@@ -501,8 +531,21 @@ async function main() {
     };
   })();
 
+  // Concept "Signal": play a greeting (light and taps), show the form that stands in for the finger
+  const playGreeting = (id) => {
+    if (!signal) return;
+    signal.play(id);
+    ui.showNote(GREETINGS.find((g) => g.id === id)?.label || '');
+    requestRender();
+  };
+  const setFinger = (on) => {
+    user.finger = on;
+    ui.setFinger(on);
+    requestRender();
+  };
+
   const startSequence = (id) => {
-    if (!user.sensors) setSensors(true); // tours are made around the sensor light
+    if (!user.sensors && !signalMode) setSensors(true); // tours are made around the sensor light
     autoRotate = false;
     orientAnim = null;
     controls.velocity.set(0, 0);
@@ -554,6 +597,9 @@ async function main() {
     onSensors: (on) => setSensors(on),
     backdrops: BACKDROPS,
     onBackdrop: (id) => setBackdrop(id),
+    greetings: signalMode ? GREETINGS : null,
+    onGreeting: (id) => playGreeting(id),
+    onFinger: (on) => setFinger(on),
     onSequence: (id) => startSequence(id),
     onSheet: (open, height) => {
       shiftTarget = open ? height * 0.5 : 0;
@@ -639,7 +685,15 @@ async function main() {
     const H = container.clientHeight || 1;
     const sheetFactor = H / Math.max(H * 0.4, H - 2 * shift);
     fitScale = backdropScale + (Math.max(backdropScale, fitScaleExploded * sheetFactor) - backdropScale) * ge;
-    const fy = (floorYExploded - floorY) * ge;
+    // concept: the display form through the ring needs room below it, so the floor gives way
+    if (signal) {
+      fingerK += ((user.finger ? 1 : 0) - fingerK) * (1 - Math.exp(-dt / 0.22));
+      if (Math.abs((user.finger ? 1 : 0) - fingerK) > 0.002) moving = true;
+      signal.form.visible = user.finger && g < 0.02;
+      if (signal.update(dt)) moving = true;
+      rig.position.copy(signal.shake);
+    }
+    const fy = (floorYExploded - floorY) * ge - 10 * fingerK * (1 - ge);
     ground.group.position.y = fy;
     if (scenery) {
       scenery.setDrop(fy);
@@ -817,7 +871,7 @@ async function main() {
   ui.setBackdrop(swap.id);
   applySwap();
   if (backdropOf(startBackdrop).scene) setBackdrop(startBackdrop, true);
-  if (!matchMode && params.get('sensors') !== '0') {
+  if (!matchMode && (signalMode ? params.get('sensors') === '1' : params.get('sensors') !== '0')) {
     setSensors(true);
     if (params.has('sensors')) sensors.level = 1; // testit: täysi kirkkaus heti
   }
@@ -1038,6 +1092,9 @@ async function main() {
     setSensors,
     setBackdrop,
     scenery,
+    signal,
+    playGreeting,
+    setFinger,
     background,
     mats,
     get backdrop() {
@@ -1054,6 +1111,12 @@ async function main() {
   });
   window.__viewer.stats.vertices = verts;
   booted = true;
+  if (signalMode) {
+    document.title = 'Signal — ring concept';
+    if (params.get('finger') !== '0') setFinger(true);
+    // the first greeting plays by itself, so the light is seen at once
+    if (!params.has('quiet')) setTimeout(() => playGreeting('love'), 1800);
+  }
   if (!matchMode) setTimeout(refreshSwatches, 350);
 }
 

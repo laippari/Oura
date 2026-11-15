@@ -3,11 +3,11 @@
 
 const $ = (id) => document.getElementById(id);
 
-export function createUI({ finishes, backdrops, onFinish, onExplode, onSensors, onBackdrop, onSequence, onSheet }) {
+export function createUI({ finishes, backdrops, greetings, onFinish, onExplode, onSensors, onBackdrop, onGreeting, onFinger, onSequence, onSheet }) {
   const body = document.body;
   const sheet = $('sheet');
   const pill = $('pill');
-  const state = { explode: false, sensors: false, open: false };
+  const state = { explode: false, sensors: false, finger: false, open: false };
 
   // --- värit ---
   const bar = $('finishes');
@@ -75,6 +75,30 @@ export function createUI({ finishes, backdrops, onFinish, onExplode, onSensors, 
   const setBackdrop = (id) => bgRow.querySelectorAll('button').forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.bg === id)));
   // a scenery backdrop is fetched the first time it is chosen
   const setBackdropBusy = (id, busy) => bgRow.querySelector(`[data-bg="${id}"]`)?.classList.toggle('busy', busy);
+
+  // --- concept "Signal": greetings to play, the display form, a line naming what plays ---
+  if (greetings) {
+    const row = $('greetings');
+    for (const g of greetings) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.title = g.label;
+      const [r, gg, b] = g.color.map((c) => Math.round(255 * Math.pow(c, 1 / 2.2)));
+      el.innerHTML = `<i class="ico"><i class="chip" style="--c: rgb(${r}, ${gg}, ${b})"></i></i><span>${g.name}</span>`;
+      el.addEventListener('click', () => onGreeting(g.id));
+      row.appendChild(el);
+    }
+  }
+  const setFinger = $('tg-finger') ? toggle('tg-finger', 'finger', onFinger) : () => {};
+  const note = $('note');
+  let noteTimer = 0;
+  const showNote = (text) => {
+    if (!note) return;
+    note.textContent = text;
+    note.classList.add('on');
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => note.classList.remove('on'), 2600);
+  };
 
   // --- näkymät ---
   $('views').querySelectorAll('button').forEach((b) => {
@@ -182,6 +206,8 @@ export function createUI({ finishes, backdrops, onFinish, onExplode, onSensors, 
     setSensors,
     setBackdrop,
     setBackdropBusy,
+    setFinger,
+    showNote,
     open,
     close,
     get isOpen() {

@@ -181,6 +181,20 @@
     .views button:active svg, .views button:active span { opacity: 1; }
     /* backdrops: the same tiles, each with a small picture of the place; one is chosen */
     #backdrops { margin-bottom: 14px; }
+    /* concept "Signal": extra controls, shown only on that page */
+    body:not(.concept-signal) .only-signal { display: none; }
+    .concept-signal .tiles { grid-template-columns: repeat(3, 1fr); }
+    #greetings { margin-bottom: 14px; }
+    #greetings .chip { width: 20px; height: 20px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px 1px var(--c); opacity: 0.9; }
+    #greetings button:active .chip { transform: scale(1.15); }
+    #note {
+      position: fixed; left: 50%; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 70px);
+      transform: translate(-50%, 6px); font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase;
+      color: var(--fg); white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.6s ease, transform 0.6s var(--ease);
+    }
+    #note.on { opacity: 0.85; transform: translate(-50%, 0); }
+    body.sheet-open #note, body.seq #note { opacity: 0; }
+    @media (max-height: 800px) { .concept-signal #views, .concept-signal .head-views { display: none; } }
     #backdrops .chip { width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px var(--hair); opacity: 0.85; transition: opacity 0.3s ease, transform 0.3s var(--ease); }
     #backdrops [data-bg="light"] .chip { background: radial-gradient(circle at 50% 45%, #f1f0ed, #b9b8b4); }
     #backdrops [data-bg="dark"] .chip { background: radial-gradient(circle at 50% 45%, #3a3632, #070707); }
@@ -255,6 +269,7 @@
 
   <div id="seqlabel"><b id="seqname"></b>tap to stop</div>
   <div id="progress" aria-hidden="true"><i></i></div>
+  <div id="note" aria-live="polite"></div>
 
   <div id="dock">
     <div id="hint"><b>Drag</b> to rotate<i>·</i><b>Pinch</b> to zoom<i>·</i><b>Double-tap</b> to reset</div>
@@ -268,6 +283,8 @@
     <div class="grab" aria-hidden="true" style="--row:0"></div>
     <div class="head" style="--row:0"><span class="label">Finish</span><span class="value" id="finish-name"></span></div>
     <div id="finishes" role="group" aria-label="Finish" style="--row:1"></div>
+    <div class="head only-signal" style="--row:2"><span class="label">Greetings</span></div>
+    <div class="views only-signal" id="greetings" role="group" aria-label="Greetings" style="--row:2"></div>
     <div class="head" style="--row:2"><span class="label">Display</span></div>
     <div class="tiles" style="--row:3">
       <button class="tile" id="tg-explode" type="button" aria-pressed="false">
@@ -278,10 +295,14 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12h4.2l1.8-4.5 3 10 2.4-7.2 1.4 1.7h6.2"/></svg>
         <span>Sensors</span>
       </button>
+      <button class="tile only-signal" id="tg-finger" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21V7.5a3 3 0 0 1 6 0V21"/><path d="M6.5 14.5h11"/><path d="M6.5 17h11"/></svg>
+        <span>Finger</span>
+      </button>
     </div>
     <div class="head" style="--row:4"><span class="label">Background</span></div>
     <div class="views" id="backdrops" role="group" aria-label="Background" style="--row:5"></div>
-    <div class="head" style="--row:6"><span class="label">Views</span></div>
+    <div class="head head-views" style="--row:6"><span class="label">Views</span></div>
     <div class="views" id="views" style="--row:7">
       <button type="button" data-seq="signature"><i class="ico"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12.5" rx="8" ry="4.2"/><path d="M8.2 5.2A9 9 0 0 1 18 7.3"/><path d="M18 4.6v2.7h-2.7"/></svg></i><span>Signature</span></button>
       <button type="button" data-seq="horizon"><i class="ico"><svg viewBox="0 0 24 24"><path d="M3 17.2c4.2-3.4 13.8-3.4 18 0"/><circle cx="12" cy="9.2" r="2.3"/></svg></i><span>Horizon</span></button>
@@ -291,7 +312,7 @@
     </div>
   </section>
 
-  <div id="credit">Experience crafted by<br><a href="mailto:ville.laiho@futurice.com">ville.laiho@futurice.com</a></div>
+  <div id="credit">Experience crafted by<br><a href="mailto:ville.laiho@futurice.com">ville.laiho@futurice.com</a><span class="only-signal"><br>Concept study · not an Oura product</span></div>
   <div id="error" hidden></div>
   <script type="module" src="./src/main.js"></script>
 </body>

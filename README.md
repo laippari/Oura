@@ -375,6 +375,33 @@ mitat (kokoluokka kuvista) ja saumojen syvyydet. Oura ei julkaise CAD-malleja.
 | `?offscreen` | testitila: ei esitystä kanvaasille, kuvat luetaan `__capture()`:lla |
 | `?rot=x,y,z&zoom=…&pan=x,y,z` | alkunäkymä |
 
+## Konseptit
+
+Mallin päälle rakennetaan konsepteja. Konseptilla on oma sivunsa (artefakti), joka asettaa
+`window.OURA_CONCEPT`; julkisessa katselimessa konseptit eivät näy (`?concept=…` toimii vain
+paikallisesti kehitystä varten). Konseptit ovat tekijän omia tutkielmia, eivät Ouran tuotteita.
+
+### Signal – pieni tervehdys kahden ihmisen välillä (`src/signal.js`)
+
+Fyysinen osa, lisättynä mitattuun Oura Ring 5 -malliin:
+
+- **Halo:** ohut valoviiva, joka kiertää koko sormuksen kummallakin sivulla. Se on urassa
+  titaanisen sisäkuoren olkapäällä lukitusrenkaan alapuolella: 1,75 mm ulkopinnasta, 0,53 mm
+  reiän yläpuolella, leveys 0,26 mm. Siinä kohdassa sivupinta kääntyy sormea kohti (noin 37°),
+  joten valo osuu ennen kaikkea ihoon sormuksen vieressä ja itse viiva näkyy vain ohuena.
+  Kumpikin on valoa johtava rengas (räjäytyskuvassa omana osanaan lukitusrenkaan ja sisäkuoren
+  välissä sekä sisäkuoren alla).
+- **Haptiikka:** pieni pietsotoimilaite kämmenen puolella sensoriparien välissä (näkyy
+  räjäytyskuvassa akun ja runkorenkaan välissä).
+- **Tervehdys** on lyhyt kappale molemmille: valokuvio (väri, koko renkaan taso ja renkaan
+  ympäri kulkeva kirkkaampi kohta) ja napautusten rytmi. Mukana neljä esimerkkiä: *I love you*
+  (kolme sydämenlyöntiä), *Thinking of you* (kaksi hidasta hengitystä), *Good morning* (valo
+  nousee kämmenen puolelta molempia sivuja ylös) ja *Rings paired* (kaksi valoa kiertää
+  vastakkaisilta puolilta ja kohtaa). Napautukset näkyvät sormuksen pienenä värinänä, ja
+  puhelin värisee samassa rytmissä, jos selain sallii sen.
+- **Finger:** sormuksen läpi kulkeva pelkistetty näyttömuoto, joka edustaa sormea ja näyttää,
+  mihin valo osuu. Sävy seuraa taustaa (tumma tummalla, vaalea vaalealla).
+
 ## Rakenne
 
 ```
@@ -392,6 +419,7 @@ src/studioEnv.js           rekonstruoitu Ouran studio (48 × 24 säteilyruudukko
 src/controls.js            kosketus- ja hiiriohjaus
 src/explode.js             räjäytyksen animaatio
 src/sensors.js             sensorien valotila (PPG-pulssi, mittaustilat)
+src/signal.js              konsepti Signal: valorenkaat, haptiikka, tervehdykset, näyttömuoto
 src/sequences.js           esittelykierrokset: nauhakuvat, avainkäyrät, siirtymät
 src/ui.js                  alapaneeli, teemanvaihto
 src/main.js                renderöijä, jälkikäsittely, renderöintisilmukka, vertailutila
