@@ -586,10 +586,12 @@ export function createMaterials({ envTexture, profile, windows, outerPatches, bo
     fin.bead.value = f.bead || 0;
   };
 
-  // extra light on the titanium shell from something a concept adds (only while the ring is whole);
-  // call before the first frame
+  // extra light on the titanium shell from something a concept adds (only while the ring is whole)
   const addShellGlow = (node) => {
-    for (const m of shells) m.emissiveNode = spill.add(node.mul(assembled));
+    for (const m of shells) {
+      m.emissiveNode = spill.add(node.mul(assembled));
+      m.needsUpdate = true;
+    }
   };
 
   const setInteriorLight = (gain, fill0, fill1) => {

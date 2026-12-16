@@ -13,7 +13,7 @@ import { InspectControls } from './controls.js';
 import { Exploder } from './explode.js';
 import { SensorLights } from './sensors.js';
 import { Director, SEQUENCES } from './sequences.js';
-import { createUI } from './ui.js';
+import { createUI, MODES } from './ui.js';
 import { createScenery, BACKDROPS } from './scenery.js';
 import { createSignal, GREETINGS, HALO_CHANNEL } from './signal.js';
 
@@ -49,12 +49,10 @@ async function main() {
   // Match mode (?match): light, Silver, sensor lights off, no rim lights.
   addEventListener('hashchange', () => location.reload());
   const matchMode = params.has('match');
-  // Concept models built on the ring. A concept has a page of its own, which sets
-  // window.OURA_CONCEPT; on the public viewer it is not reachable (?concept=… works only when
-  // the page is served locally, for development).
-  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-  const signalMode = !matchMode && (window.OURA_CONCEPT || (local ? params.get('concept') : null)) === 'signal';
-  if (signalMode) document.body.classList.add('concept-signal');
+  // The mode the dock opens in: ?mode=finish|place|inside|signal|film. A page made for the
+  // Signal concept sets window.OURA_CONCEPT = 'signal' and opens there.
+  const modeParam = window.OURA_CONCEPT === 'signal' || params.get('concept') === 'signal' ? 'signal' : params.get('mode');
+  const startMode = !matchMode && MODES.some((m) => m.id === modeParam) ? modeParam : null;
   const studioParam = params.get('studio') || (location.hash === '#soft' ? 'soft' : null);
   // Defaults: dark, Deep Rose, sensor lights on. ?bg=light|dark|dusk|stone|still picks the
   // backdrop (?light / #light also open on the light one), ?finish=… picks the finish,
@@ -78,7 +76,7 @@ async function main() {
     : { fov: 8.7761, dist: 176.001, near: 150, far: 200, offset: [500 - 499.6583, 500 - 540.372], euler: [0.7534, 0.00103, 0] };
 
   // --- Malli -----------------------------------------------------------------
-  const profile = buildProfile(matchMode ? { ...RING, innerRadius: matchAxial ? RING.matchInnerRadiusAxial : RING.matchInnerRadius } : signalMode ? { ...RING, seams: { ...RING.seams, halo: HALO_CHANNEL } } : RING);
+  const profile = buildProfile(matchMode ? { ...RING, innerRadius: matchAxial ? RING.matchInnerRadiusAxial : RING.matchInnerRadius } : RING);
   const Ri = profile.innerRadius;
   const Ro = profile.outerRadius;
 
@@ -124,13 +122,16 @@ async function main() {
   // Runko neljänä kappaleena (koottuna sama pinta kuin yhtenäinen runko)
   const split = splitBand(profile, RING);
   const partGroups = {};
+  const partMeshes = {};
   for (const key of ['lockA', 'outer', 'lockB', 'inner']) {
     const g = group(key);
     const surf = mesh(split[key].surface, [mats.outer, mats.inner], key + '-surface', g);
+    partMeshes[key] = { surf };
     surf.userData.band = true;
     const cut = mesh(split[key].cut, mats.parts.cut, key + '-cut', g);
     cut.visible = false;
     cutMeshes.push(cut);
+    partMeshes[key].cut = cut;
     exploder.add(g, E[key].offset, { order: E[key].order });
     partGroups[key] = g;
   }
@@ -191,10 +192,26 @@ async function main() {
   exploder.add(gasketsGroup, E.gaskets.offset, { order: E.gaskets.order, internal: true });
   exploder.add(sensorsGroup, E.sensors.offset, { order: E.sensors.order });
   exploder.add(basesGroup, E.sensors.offset, { order: E.sensors.order, internal: true });
-  // Concept "Signal": light-guide rings in the channels, a haptic actuator, a display form
+  // Concept "Signal" (src/signal.js). The ring is the measured one until Signal is first asked
+  // for. Then the inner shell is exchanged for one with a light channel on each side, and the
+  // light-guide rings, the haptic actuator and the display form are added. Built once.
   let signal = null;
-  if (signalMode) {
-    signal = createSignal({ profile, mats, segs: RING.angularSegments });
+  const ensureSignal = () => {
+    if (signal || matchMode) return signal;
+    const profileS = buildProfile({ ...RING, seams: { ...RING.seams, halo: HALO_CHANNEL } });
+    const splitS = splitBand(profileS, RING);
+    for (const [key, part] of Object.entries(splitS)) {
+      if (key !== 'inner') {
+        part.surface.dispose();
+        part.cut.dispose();
+        continue;
+      }
+      for (const [kind, geo] of [['surf', part.surface], ['cut', part.cut]]) {
+        partMeshes.inner[kind].geometry.dispose();
+        partMeshes.inner[kind].geometry = geo;
+      }
+    }
+    signal = createSignal({ profile: profileS, mats, segs: RING.angularSegments });
     const [guideA, guideB] = signal.guides.map((m, i) => {
       const g = group('light-guide-' + 'ab'[i]);
       m.castShadow = true;
@@ -208,7 +225,11 @@ async function main() {
     hapticGroup.add(signal.haptic);
     exploder.add(hapticGroup, 9.3, { order: 3, internal: true });
     ring.add(signal.form);
-  }
+    exploder.update(0);
+    signal.setTone(document.body.dataset.theme === 'dark');
+    document.body.classList.add('concept');
+    return signal;
+  };
   exploder.update(0);
   // the ring hangs in a rig of its own, so that a buzz can tremble it without touching its pose
   const rig = new THREE.Group();
@@ -371,30 +392,33 @@ async function main() {
     standardTarget: () => view.pan.clone().setY(view.pan.y + aimY),
     far: () => Math.max(600, farMin),
     onStop: () => {
-      ui.hideSequence();
+      ui.setFilm(null);
       view.zoom = 1;
       view.pan.set(0, 0, 0);
       controls.syncZoom();
       // ease the ring back to its home orientation once the camera hand-off is done
-      orientAnim = { t: 0, q0: ring.quaternion.clone(), q1: user.explode ? explodedQuat : heroQuat, p0: ring.position.clone(), pan0: view.pan.clone(), z0: 1 };
+      orientAnim = { t: 0, q0: ring.quaternion.clone(), q1: user.apart > 0.02 ? explodedQuat : heroQuat, p0: ring.position.clone(), pan0: view.pan.clone(), z0: 1 };
     },
   });
 
   // The user's own settings. A running tour may override the exploded view for its duration
   // (director.state); it is restored when the tour stops.
-  const user = { explode: false, sensors: false, backdrop: startBackdrop, finger: false };
+  const user = { apart: 0, sensors: false, backdrop: startBackdrop, finger: false }; // apart: 0 whole … 1 taken apart
 
-  function setExplode(on, { fromSequence = false } = {}) {
-    if (user.explode === on && exploder.on === on) return;
-    user.explode = on;
-    exploder.set(on);
-    ui.setExplode(on);
-    if (!fromSequence) {
+  // How far the ring is taken apart (0 … 1): the slider, or all the way at once
+  function setApart(level, { fromSequence = false, pace = 1 } = {}) {
+    const was = user.apart > 0.02;
+    const on = level > 0.02;
+    user.apart = level;
+    exploder.setLevel(level, pace);
+    ui.setApart(level);
+    if (on !== was && !fromSequence) {
       // asento: pino pystyyn (räjäytetty) tai takaisin sankariasentoon
       orientAnim = { t: 0, q0: ring.quaternion.clone(), q1: on ? explodedQuat : heroQuat, p0: ring.position.clone(), pan0: view.pan.clone(), z0: view.zoom };
     }
     requestRender();
   }
+  const setExplode = (on, opts) => setApart(on ? 1 : 0, opts);
 
   const setSensors = (on) => {
     user.sensors = on;
@@ -531,26 +555,28 @@ async function main() {
     };
   })();
 
-  // Concept "Signal": play a greeting (light and taps), show the form that stands in for the finger
+  // Signal: play a greeting (light and taps); show the form that stands in for the finger
   const playGreeting = (id) => {
-    if (!signal) return;
+    if (!ensureSignal()) return;
     signal.play(id);
-    ui.showNote(GREETINGS.find((g) => g.id === id)?.label || '');
+    ui.setGreeting(id);
     requestRender();
   };
   const setFinger = (on) => {
+    if (on && !ensureSignal()) return;
     user.finger = on;
     ui.setFinger(on);
     requestRender();
   };
 
   const startSequence = (id) => {
-    if (!user.sensors && !signalMode) setSensors(true); // tours are made around the sensor light
+    if (!SEQUENCES.some((s) => s.id === id)) return;
+    if (!user.sensors && !user.finger) setSensors(true); // tours are made around the sensor light
     autoRotate = false;
     orientAnim = null;
     controls.velocity.set(0, 0);
     director.start(id);
-    ui.showSequence(SEQUENCES.find((s) => s.id === id)?.name || '');
+    ui.setFilm(id);
     requestRender();
   };
 
@@ -561,16 +587,10 @@ async function main() {
     camera,
     view,
     onInteract: () => {
-      // with the panel open over a running tour, a touch outside it only closes the panel
-      if (director.running && ui.isOpen) {
-        ui.close();
-        return;
-      }
       autoRotate = false;
       resetAnim = null;
       orientAnim = null;
       if (director.running) director.stop();
-      ui.close();
       dismissHint();
       requestRender();
     },
@@ -589,21 +609,27 @@ async function main() {
 
   const ui = createUI({
     finishes: FINISHES,
+    backdrops: BACKDROPS,
+    films: SEQUENCES,
+    greetings: GREETINGS,
     onFinish: (i) => applyFinish(i),
-    onExplode: (on) => {
-      if (director.running) director.stop(); // the exploded view is its own mode
-      setExplode(on);
+    onBackdrop: (id) => setBackdrop(id),
+    onApart: (level) => {
+      if (director.running) director.stop(); // taking the ring apart is its own thing
+      setApart(level, { pace: 3 });
+      dismissHint();
     },
     onSensors: (on) => setSensors(on),
-    backdrops: BACKDROPS,
-    onBackdrop: (id) => setBackdrop(id),
-    greetings: signalMode ? GREETINGS : null,
     onGreeting: (id) => playGreeting(id),
     onFinger: (on) => setFinger(on),
-    onSequence: (id) => startSequence(id),
-    onSheet: (open, height) => {
-      shiftTarget = open ? height * 0.5 : 0;
-      if (open) dismissHint();
+    onFilm: (id) => (id ? startSequence(id) : director.stop()),
+    onMode: (id) => {
+      dismissHint();
+      // the first visit to Signal turns the ring into the concept ring and shows what it does
+      if (id === 'signal' && !signal && ensureSignal()) {
+        setFinger(true);
+        if (!params.has('quiet')) setTimeout(() => playGreeting('love'), 700);
+      }
       requestRender();
     },
   });
@@ -745,8 +771,8 @@ async function main() {
     // first two, and a change the user makes while a tour runs shows at once.
     const st = director.running ? director.state : {};
     sensors.set(user.sensors);
-    const wantExplode = st.explode ?? user.explode;
-    if (exploder.on !== wantExplode) exploder.set(wantExplode);
+    const wantApart = st.explode != null ? (st.explode ? 1 : 0) : user.apart;
+    if (exploder.target !== wantApart) exploder.setLevel(wantApart, st.explode != null ? 1 : exploder.pace);
     if (!finishSettled) {
       const changing = easeFinish(FINISHES[finishIndex], 1 - Math.exp(-dt / 0.3));
       if (!changing) {
@@ -772,6 +798,8 @@ async function main() {
     if (sensors.active) moving = true;
 
     // paneelin aiheuttama kuvan siirto
+    // the ring is centred in the space above the dock (a film has the whole screen)
+    shiftTarget = matchMode || director.running ? 0 : ui.dockHeight() * 0.4;
     if (Math.abs(shift - shiftTarget) > 0.25) {
       shift += (shiftTarget - shift) * (1 - Math.exp(-dt / 0.12));
       moving = true;
@@ -871,7 +899,7 @@ async function main() {
   ui.setBackdrop(swap.id);
   applySwap();
   if (backdropOf(startBackdrop).scene) setBackdrop(startBackdrop, true);
-  if (!matchMode && (signalMode ? params.get('sensors') === '1' : params.get('sensors') !== '0')) {
+  if (!matchMode && params.get('sensors') !== '0') {
     setSensors(true);
     if (params.has('sensors')) sensors.level = 1; // testit: täysi kirkkaus heti
   }
@@ -1089,10 +1117,14 @@ async function main() {
     user,
     finishNow,
     setExplode,
+    setApart,
+    ensureSignal,
+    get signal() {
+      return signal;
+    },
     setSensors,
     setBackdrop,
     scenery,
-    signal,
     playGreeting,
     setFinger,
     background,
@@ -1111,12 +1143,8 @@ async function main() {
   });
   window.__viewer.stats.vertices = verts;
   booted = true;
-  if (signalMode) {
-    document.title = 'Signal — ring concept';
-    if (params.get('finger') !== '0') setFinger(true);
-    // the first greeting plays by itself, so the light is seen at once
-    if (!params.has('quiet')) setTimeout(() => playGreeting('love'), 1800);
-  }
+  if (startMode) ui.setMode(startMode);
+  if (params.get('finger') === '1') setFinger(true);
   if (!matchMode) setTimeout(refreshSwatches, 350);
 }
 

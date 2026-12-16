@@ -20,11 +20,17 @@ export class Exploder {
   }
 
   set(on) {
-    this.target = on ? 1 : 0;
+    this.setLevel(on ? 1 : 0);
+  }
+
+  // any point between whole (0) and apart (1); pace > 1 gets there faster (a slider being dragged)
+  setLevel(level, pace = 1) {
+    this.target = Math.min(1, Math.max(0, level));
+    this.pace = pace;
   }
 
   get on() {
-    return this.target === 1;
+    return this.target > 0.5;
   }
 
   get moving() {
@@ -38,7 +44,7 @@ export class Exploder {
 
   update(dt) {
     if (this.g !== this.target) {
-      const step = dt / this.duration;
+      const step = (dt * (this.pace || 1)) / this.duration;
       this.g = this.target > this.g ? Math.min(this.target, this.g + step) : Math.max(this.target, this.g - step);
     }
     const maxOrder = Math.max(0, ...this.parts.map((p) => p.order));

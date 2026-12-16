@@ -23,18 +23,35 @@ Actions). Sivu on staattinen, joten käännösvaihetta ei ole; julkaisuun menev�
 | 2 sormea | nipistys = zoom sormien kohtaan, siirto = panorointi, kierto = rulla |
 | rulla / trackpad | zoom osoittimen kohtaan |
 | kaksoisnapautus | paluu alkunäkymään |
-| alareunan pilleri | avaa paneelin (sulkeutuu vetämällä alas, napauttamalla mallia tai Esc) |
 
-**Paneeli** (kelluva kortti näkymän päällä, avautuu pienellä joustolla; tummassa tilassa tumma).
-Käyttöliittymä on englanniksi:
+## Käyttöliittymä (`src/ui.js`, `index.html`)
 
-| Kohta | Toiminto |
-| --- | --- |
-| Finish | Silver · Black · Stealth · Brushed Silver · Gold · Deep Rose (toimii myös räjäytettynä). Näytteet ovat "kiviä": sormuksen poikkileikkausprofiili pyöräytettynä, renderöitynä oikealla kehysmateriaalilla samassa valaistuksessa. Värin vaihto liukuu pehmeästi. |
-| Display → Explode | sormus aukeaa räjäytyskuvaksi ja kokoutuu takaisin; räjäytettyä pinoa voi pyöritellä |
-| Display → Sensors | LEDit päälle: vihreä sekä punainen + infrapuna vuorottelevat |
-| Background | Light · Dark · White · Black · Dusk · Stone · Still. White ja Black käyttävät Ouran virallisen Deep Rose -tuotekuvan valaistusta (ks. alla). Light ja Dark ovat tuotestudio (vaihto liukuu saumattomasti: valaistus, tausta ja varjo yhtä aikaa). Dusk, Stone ja Still ovat maisemia (ks. alla); ne ladataan ensimmäisellä valinnalla ja vaihto on ristihäivytys. |
-| Views | Signature · Horizon · Anatomy · Halo · Odyssey – viisi esittelykierrosta. Kierros ei koskaan vaihda taustaa eikä väriä: se ajetaan käyttäjän valinnoilla. Pilleri pysyy kierroksen aikana alareunassa, joten paneelin voi avata ja vaihtaa väriä tai taustaa kesken ajon; kosketus muualle lopettaa kierroksen. |
+Sormuksella on koko ruutu. Kaikki muu on yksi pieni telakka alareunassa – suunniteltu ensin
+peukalolle, ja sama telakka on leveällä näytöllä keskellä alhaalla. Mikään ei aukea eikä
+sulkeudu: jokainen valinta on yhden napautuksen päässä. Käyttöliittymä on englanniksi.
+
+- **Tilat** segmentoidussa kapselissa: *Finish · Place · Inside · Signal · Film*. Valittu tila
+  näkyy liukuvana peukalona. Tilaa vaihdetaan napauttamalla, pyyhkäisemällä telakkaa sivulle
+  tai nuolinäppäimillä ← →.
+- **Yksi rivi valintoja** kapselin yläpuolella, vain käytössä olevalle tilalle:
+
+  | Tila | Rivi |
+  | --- | --- |
+  | Finish | kuusi väriä "kivinä": sormuksen poikkileikkausprofiili pyöräytettynä ja renderöitynä oikealla materiaalilla samassa valaistuksessa. Värin vaihto liukuu pehmeästi. |
+  | Place | taustat: Light · Dark · White · Black · Dusk · Stone · Still. Light ja Dark ovat tuotestudio (vaihto liukuu saumattomasti), White ja Black Ouran Deep Rose -tuotekuvan valaistus, Dusk, Stone ja Still maisemia (ladataan ensimmäisellä valinnalla, vaihto ristihäivytyksenä). |
+  | Inside | **liukusäädin, jolla sormus vedetään osiin** (Whole → Apart) ja takaisin – räjäytyskuva seuraa sormea – sekä sensorien valo. |
+  | Signal | tervehdykset valopisteinä (valo ja napautukset) sekä *Finger*, sormea edustava muoto. Ensimmäinen käynti muuttaa sormuksen konseptisormukseksi (ks. Konseptit). |
+  | Film | viisi esittelykierrosta nimillään; käynnissä olevan nimen alla kulkee sen oma etenemisviiva. Kierros ei vaihda taustaa eikä väriä, ja niitä voi vaihtaa kesken ajon. Napautus sormukseen tai Esc lopettaa. |
+
+- **Kuvateksti** ylhäällä vasemmalla kertoo, mitä on esillä: tilan nimi pienellä ja valinta
+  isolla (esim. *Oura Ring 5 / Deep Rose*, *Place / Dusk*, *Signal · concept / I love you*).
+- **Hiljaisuus:** kun telakkaan ei kosketa seitsemään sekuntiin, se himmenee taustalle; kosketus
+  tuo sen takaisin. Kierroksen aikana se himmenee heti.
+- **Luettavuus kaikilla taustoilla:** ylä- ja alareunassa on pehmeä liukuväri tekstin alla, ja
+  teema (vaalea / tumma teksti) seuraa taustaa.
+- **Näppäimet:** ← → tila, ↑ ↓ valinta rivillä, välilyönti käynnistää tai pysäyttää (Film,
+  Signal), Esc lopettaa kierroksen.
+- Sormus on keskitetty telakan yläpuolelle jäävään tilaan; kierros saa koko ruudun.
 
 ## Mitä mallissa on
 
@@ -369,6 +386,7 @@ mitat (kokoluokka kuvista) ja saumojen syvyydet. Oura ei julkaise CAD-malleja.
 | `?match=axial` | akselin suuntaisen sivukuvan kamera |
 | `?studio=soft` tai `#soft` | aiempi pehmeä studio pohjakarttana |
 | `?explode` | räjäytyskuva alusta alkaen |
+| `?mode=finish\|place\|inside\|signal\|film` | telakan tila alussa |
 | `?seq=signature\|horizon\|anatomy\|halo\|odyssey` | käynnistä esittelykierros (`&seqt=` aika sekunteina) |
 | `?match&crop=x,y,w,h` | vertailunäkymän rajaus lähikuviin (1000 px asteikko) |
 | `?nohq` | ei SSAA:ta |
@@ -377,9 +395,11 @@ mitat (kokoluokka kuvista) ja saumojen syvyydet. Oura ei julkaise CAD-malleja.
 
 ## Konseptit
 
-Mallin päälle rakennetaan konsepteja. Konseptilla on oma sivunsa (artefakti), joka asettaa
-`window.OURA_CONCEPT`; julkisessa katselimessa konseptit eivät näy (`?concept=…` toimii vain
-paikallisesti kehitystä varten). Konseptit ovat tekijän omia tutkielmia, eivät Ouran tuotteita.
+Mallin päälle rakennetaan konsepteja. Ne ovat tekijän omia tutkielmia, eivät Ouran tuotteita,
+ja se sanotaan sivulla aina, kun konsepti on käytössä. Sormus on mitattu Oura Ring 5 siihen
+asti, kun konseptia ensimmäisen kerran pyydetään: silloin sisäkuori vaihdetaan valokanavalliseen
+ja konseptin osat lisätään (`ensureSignal`, `src/main.js`). Konseptin omalle sivulle
+(`window.OURA_CONCEPT = 'signal'` tai `?mode=signal`) telakka avautuu suoraan Signal-tilaan.
 
 ### Signal – pieni tervehdys kahden ihmisen välillä (`src/signal.js`)
 
@@ -421,7 +441,7 @@ src/explode.js             räjäytyksen animaatio
 src/sensors.js             sensorien valotila (PPG-pulssi, mittaustilat)
 src/signal.js              konsepti Signal: valorenkaat, haptiikka, tervehdykset, näyttömuoto
 src/sequences.js           esittelykierrokset: nauhakuvat, avainkäyrät, siirtymät
-src/ui.js                  alapaneeli, teemanvaihto
+src/ui.js                  käyttöliittymä: telakka (tilat ja valintarivi), kuvateksti, näppäimet
 src/main.js                renderöijä, jälkikäsittely, renderöintisilmukka, vertailutila
 tools/                     validointityökalut: aksiaalikuvan mittaus, kameran ja profiilin
                            sovitus, ääriviivavertailu, linssien mittaus, studion rekonstruktio
